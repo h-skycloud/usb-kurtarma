@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Management;
 using System.Text;
+using static UsbText;
 
 internal static partial class UsbKurtarma
 {
@@ -28,25 +29,32 @@ internal static partial class UsbKurtarma
     private static int Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
-        Console.Title = "USB Bellek Kurtarma";
         Directory.SetCurrentDirectory(Environment.SystemDirectory);
-        Console.WriteLine("USB Bellek Kurtarma\nİnceleme sırasında USB dosyalarına çift tıklamayın.\n");
+        ShowBanner();
         while (true)
         {
             try
             {
                 UsbVolume[] volumes = UsbVolume.List();
                 if (volumes.Length == 0)
-                    Console.WriteLine("Harf atanmış USB depolama birimi bulunamadı.");
+                    Console.WriteLine(Text("Harf atanmış USB depolama birimi bulunamadı.",
+                        "No USB storage volume with a drive letter was found."));
 
                 for (int i = 0; i < volumes.Length; i++)
                     Console.WriteLine("{0}. {1}  {2}", i + 1, volumes[i].Root, Display(volumes[i].Label));
 
-                Console.Write("Sürücü numarası / Y: yenile / Q: çıkış > ");
+                Console.Write(Text("Sürücü numarası / Y: yenile / L: English / Q: çıkış > ",
+                    "Drive number / R: refresh / L: Türkçe / Q: quit > "));
                 string input = ReadChoice();
                 if (input == "Q")
                     return 0;
-                if (input == "Y")
+                if (input == "L")
+                {
+                    ToggleLanguage();
+                    ShowBanner();
+                    continue;
+                }
+                if (input == "Y" || input == "R")
                     continue;
 
                 int number;
@@ -55,12 +63,28 @@ internal static partial class UsbKurtarma
             }
             catch (Exception error) when (IsOperationError(error) || error is ManagementException)
             {
-                Console.WriteLine("İşlem durdu. {0}", Display(error.Message));
-                Console.Write("Enter: sürücü listesini yeniden dene / Q: çıkış > ");
-                if (ReadChoice() == "Q")
+                Console.WriteLine(Text("İşlem durdu. {0}", "Operation stopped. {0}"), Display(error.Message));
+                Console.Write(Text("Enter: sürücü listesini yeniden dene / L: English / Q: çıkış > ",
+                    "Enter: retry the drive list / L: Türkçe / Q: quit > "));
+                string retry = ReadChoice();
+                if (retry == "Q")
                     return 1;
+                if (retry == "L")
+                {
+                    ToggleLanguage();
+                    ShowBanner();
+                }
             }
         }
+    }
+
+    private static void ShowBanner()
+    {
+        string title = Text("USB Bellek Kurtarma", "USB Recovery");
+        Console.Title = title;
+        Console.WriteLine(title);
+        Console.WriteLine(Text("İnceleme sırasında USB dosyalarına çift tıklamayın.\n",
+            "Avoid opening files from the USB drive during inspection.\n"));
     }
 
     private static void WorkWith(UsbVolume volume)
@@ -71,15 +95,22 @@ internal static partial class UsbKurtarma
         Inspect(volume, true);
         while (true)
         {
-            Console.WriteLine("\n{0}  Enter: tara, temizle, dosyaları görünür yap ve doğrula", volume.Root);
-            Console.WriteLine("T: Yalnızca Defender taraması ve karantinası");
-            Console.WriteLine("K: CutFailMiner temizliği ve veri klasörünü görünür yap");
+            Console.WriteLine(Text("\n{0}  Enter: tara, temizle, dosyaları görünür yap ve doğrula",
+                "\n{0}  Enter: scan, clean, unhide files and verify"), volume.Root);
+            Console.WriteLine(Text("T: Yalnızca Defender taraması ve karantinası", "T: Defender scan and quarantine only"));
+            Console.WriteLine(Text("K: CutFailMiner temizliği ve veri klasörünü görünür yap", "K: Clean CutFailMiner and unhide the data folder"));
             if (scanCompleted)
-                Console.WriteLine("O: Gizli ve Sistem işaretli verileri görünür yap");
-            Console.Write("G: sürücü listesine dön > ");
+                Console.WriteLine(Text("O: Gizli ve Sistem işaretli verileri görünür yap", "O: Unhide data marked Hidden and System"));
+            Console.Write(Text("G: sürücü listesine dön / L: English > ", "G: back to the drive list / L: Türkçe > "));
             string choice = ReadChoice();
             if (choice == "G" || choice == "Q")
                 return;
+            if (choice == "L")
+            {
+                ToggleLanguage();
+                ShowBanner();
+                continue;
+            }
             if (choice.Length == 0)
             {
                 scanCompleted = CleanAndVerify(volume);
@@ -89,13 +120,16 @@ internal static partial class UsbKurtarma
             {
                 scanCompleted = false;
                 ConfirmVolume(volume);
-                Console.WriteLine("Yönetici izni Microsoft Defender taraması için istenebilir.");
+                Console.WriteLine(Text("Yönetici izni Microsoft Defender taraması için istenebilir.",
+                    "Windows may ask for administrator permission to run the Microsoft Defender scan."));
                 int result = RunDefender(volume);
                 ConfirmVolume(volume);
                 scanCompleted = result == 0;
                 Console.WriteLine(scanCompleted
-                    ? "Defender taraması tamamlandı. Tespit ve işlem ayrıntıları Windows Güvenliği > Koruma geçmişi bölümünde."
-                    : "Defender kodu: " + result + ". Koruma geçmişini kontrol edin. Görünürlük onarımı bekliyor.");
+                    ? Text("Defender taraması tamamlandı. Tespit ve işlem ayrıntıları Windows Güvenliği > Koruma geçmişi bölümünde.",
+                        "Defender scan complete. See Windows Security > Protection history for detections and actions.")
+                    : string.Format(Text("Defender kodu: {0}. Koruma geçmişini kontrol edin. Görünürlük onarımı bekliyor.",
+                        "Defender exit code: {0}. Check Protection history. Visibility repair is pending."), result));
             }
             if (choice == RestoreChoice && scanCompleted)
                 Restore(volume);
@@ -136,8 +170,8 @@ internal static partial class UsbKurtarma
                     if (display && (parent.Length == 0 || launchable || unusual || reparse))
                     {
                         if (inspection.Displayed++ < 60)
-                            Console.WriteLine("{0}{1}{2} {3}{4}", directory ? "K" : "D", hidden ? "H" : "-",
-                                system ? "S" : "-", Display(path), unusual || reparse ? " [özel ad veya bağlantı]" : "");
+                            Console.WriteLine("{0}{1}{2} {3}{4}", directory ? Text("K", "D") : Text("D", "F"), hidden ? "H" : "-",
+                                system ? "S" : "-", Display(path), unusual || reparse ? Text(" [özel ad veya bağlantı]", " [unusual name or link]") : "");
                     }
 
                     if (reparse || unusual || launchable || (directory && SystemNames.Contains(entry.Name)))
@@ -159,13 +193,14 @@ internal static partial class UsbKurtarma
         ConfirmVolume(volume);
         if (display)
         {
-            Console.WriteLine("\nK: klasör, D: dosya, H: Gizli, S: Sistem.");
-            Console.WriteLine("Kökte {0} öge, görünürlük onarımına uygun {1} öge.",
+            Console.WriteLine(Text("\nK: klasör, D: dosya, H: Gizli, S: Sistem.", "\nD: folder, F: file, H: Hidden, S: System."));
+            Console.WriteLine(Text("Kökte {0} öge, görünürlük onarımına uygun {1} öge.",
+                "{0} root entries, {1} entries eligible for visibility repair."),
                 inspection.RootEntries, inspection.Candidates.Count);
             if (inspection.Displayed > 60)
-                Console.WriteLine("Liste ilk 60 satırla sınırlı.");
+                Console.WriteLine(Text("Liste ilk 60 satırla sınırlı.", "The list shows the first 60 entries."));
             if (inspection.UnreadableDirectories > 0)
-                Console.WriteLine("Erişim reddedilen klasör: {0}", inspection.UnreadableDirectories);
+                Console.WriteLine(Text("Erişim reddedilen klasör: {0}", "Folders with access denied: {0}"), inspection.UnreadableDirectories);
         }
         return inspection;
     }
@@ -175,14 +210,15 @@ internal static partial class UsbKurtarma
         Inspection inspection = Inspect(volume, false);
         if (inspection.Candidates.Count == 0)
         {
-            Console.WriteLine("Otomatik görünürlük onarımına uygun öge bulunmadı.");
+            Console.WriteLine(Text("Otomatik görünürlük onarımına uygun öge bulunmadı.", "No entries are eligible for automatic visibility repair."));
             return;
         }
 
-        Console.WriteLine("{0} üzerinde {1} ögenin Gizli ve Sistem işaretleri kaldırılacak.",
+        Console.WriteLine(Text("{0} üzerinde {1} ögenin Gizli ve Sistem işaretleri kaldırılacak.",
+            "The Hidden and System attributes will be cleared from {1} entries on {0}."),
             volume.Root, inspection.Candidates.Count);
         string confirmation = volume.Root.Substring(0, 2);
-        Console.Write("Onaylamak için " + confirmation + " yazın > ");
+        Console.Write(Text("Onaylamak için {0} yazın > ", "Type {0} to confirm > "), confirmation);
         if (ReadChoice() != confirmation)
             return;
 
@@ -212,11 +248,12 @@ internal static partial class UsbKurtarma
                 ConfirmVolume(volume);
                 skipped++;
                 if (skipped <= 15)
-                    Console.WriteLine("Atlandı: {0} ({1})", Display(path), Display(error.Message));
+                    Console.WriteLine(Text("Atlandı: {0} ({1})", "Skipped: {0} ({1})"), Display(path), Display(error.Message));
             }
         }
         ConfirmVolume(volume);
-        Console.WriteLine("Görünür yapılan: {0}  Atlanan: {1}  Okunamayan klasör: {2}",
+        Console.WriteLine(Text("Görünür yapılan: {0}  Atlanan: {1}  Okunamayan klasör: {2}",
+            "Unhidden: {0}  Skipped: {1}  Unreadable folders: {2}"),
             changed, skipped, inspection.UnreadableDirectories);
     }
 
@@ -236,7 +273,7 @@ internal static partial class UsbKurtarma
                 .FirstOrDefault() ?? defender;
         }
         if (!File.Exists(defender))
-            throw new IOException("Microsoft Defender tarama aracı bulunamadı.");
+            throw new IOException(Text("Microsoft Defender tarama aracı bulunamadı.", "The Microsoft Defender scanner could not be found."));
 
         // The volume GUID keeps the target bound even if the drive letter changes at the UAC prompt.
         string arguments = "-Scan -ScanType 3 -File " + volume.VolumePath + relativePath;
@@ -253,7 +290,7 @@ internal static partial class UsbKurtarma
         using (Process process = Process.Start(start))
         {
             if (process == null)
-                throw new IOException("Defender başlatılamadı.");
+                throw new IOException(Text("Defender başlatılamadı.", "Microsoft Defender could not start."));
             process.WaitForExit();
             return process.ExitCode;
         }
@@ -268,7 +305,8 @@ internal static partial class UsbKurtarma
     private static void ConfirmVolume(UsbVolume volume)
     {
         if (!UsbNative.IsSameVolume(volume))
-            throw new IOException("Seçilen USB çıkarılmış veya sürücü harfi değişmiş. Sürücüyü yeniden seçin.");
+            throw new IOException(Text("Seçilen USB çıkarılmış veya sürücü harfi değişmiş. Sürücüyü yeniden seçin.",
+                "The selected USB drive was removed or its drive letter changed. Select the drive again."));
     }
 
     private static string ReadChoice()

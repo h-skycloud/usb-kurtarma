@@ -6,6 +6,7 @@ using System.Linq;
 using System.Management;
 using System.Text;
 using System.Text.RegularExpressions;
+using static UsbText;
 
 internal static partial class UsbKurtarma
 {
@@ -26,11 +27,13 @@ internal static partial class UsbKurtarma
             && ReadLauncher(volume, cutLauncher, IsCutFailMinerShortcut);
         List<StartupEvidence> evidence = InspectStartupFiles(volume, root);
 
-        Console.WriteLine("Microsoft Defender {0} biriminin tamamını tarıyor. Tespitler için Defender karantinası kullanılabilir.", volume.Root);
+        Console.WriteLine(Text("Microsoft Defender {0} biriminin tamamını tarıyor. Tespitler için Defender karantinası kullanılabilir.",
+            "Microsoft Defender is scanning all of {0}. Defender may quarantine detections."), volume.Root);
         int status = RunSelectedScan(volume, false);
         if (status != 0)
         {
-            Console.WriteLine("Defender temizliği tamamlanamadı. Kod: {0}. Koruma geçmişini kontrol edin.", status);
+            Console.WriteLine(Text("Defender temizliği tamamlanamadı. Kod: {0}. Koruma geçmişini kontrol edin.",
+                "Defender cleanup did not complete. Exit code: {0}. Check Protection history."), status);
             return false;
         }
 
@@ -45,7 +48,7 @@ internal static partial class UsbKurtarma
             {
                 ConfirmVolume(volume);
                 reviewCutFailMiner = true;
-                Console.WriteLine("CutFailMiner kalıntısı incelenmeli. {0}", Display(error.Message));
+                Console.WriteLine(Text("CutFailMiner kalıntısı incelenmeli. {0}", "A CutFailMiner remnant needs review. {0}"), Display(error.Message));
             }
         }
 
@@ -54,11 +57,12 @@ internal static partial class UsbKurtarma
             recovered.Add(DataFolder);
         int reviewStartup = CleanVerifiedLaunchers(volume, evidence, recovered);
 
-        Console.WriteLine("Microsoft Defender son kontrolü yapıyor.");
+        Console.WriteLine(Text("Microsoft Defender son kontrolü yapıyor.", "Microsoft Defender is running the verification scan."));
         status = RunSelectedScan(volume, true);
         if (status != 0)
         {
-            Console.WriteLine("Son taramada tespit veya tarama hatası var. Kod: {0}. Görünürlük onarımı bekliyor.", status);
+            Console.WriteLine(Text("Son taramada tespit veya tarama hatası var. Kod: {0}. Görünürlük onarımı bekliyor.",
+                "The verification scan reported a detection or an error. Exit code: {0}. Visibility repair is pending."), status);
             return false;
         }
 
@@ -66,11 +70,13 @@ internal static partial class UsbKurtarma
         ApplyVisibility(volume, inspection, recovered);
         if (reviewStartup > 0 || reviewCutFailMiner)
         {
-            Console.WriteLine("Defender son taramada tehdit bulmadı. İnceleme gereken başlangıç dosyası sayısı: {0}.", reviewStartup);
+            Console.WriteLine(Text("Defender son taramada tehdit bulmadı. İnceleme gereken başlangıç dosyası sayısı: {0}.",
+                "Defender found no threats in the verification scan. Startup files needing review: {0}."), reviewStartup);
             return true;
         }
 
-        Console.WriteLine("Temizlik tamamlandı. Defender son taramada tehdit bulmadı.");
+        Console.WriteLine(Text("Temizlik tamamlandı. Defender son taramada tehdit bulmadı.",
+            "Cleanup complete. Defender found no threats in the verification scan."));
         return true;
     }
 
@@ -88,7 +94,8 @@ internal static partial class UsbKurtarma
         }
         if (status == 5 || status == unchecked((int)0x80070005) || status == unchecked((int)0x800702E4))
         {
-            Console.WriteLine("Windows sorarsa Microsoft Defender için yönetici iznini onaylayın.");
+            Console.WriteLine(Text("Windows sorarsa Microsoft Defender için yönetici iznini onaylayın.",
+                "If Windows prompts you, approve administrator permission for Microsoft Defender."));
             status = RunDefender(volume, detectionOnly: detectionOnly);
         }
         ConfirmVolume(volume);
@@ -108,17 +115,19 @@ internal static partial class UsbKurtarma
                     using (status)
                     {
                         if (Equals(status["AntivirusEnabled"], false))
-                            throw new IOException("Microsoft Defender Antivirus kapalı.");
-                        Console.WriteLine("Defender imza sürümü: {0}", Display(Convert.ToString(status["AntivirusSignatureVersion"])));
+                            throw new IOException(Text("Microsoft Defender Antivirus kapalı.", "Microsoft Defender Antivirus is turned off."));
+                        Console.WriteLine(Text("Defender imza sürümü: {0}", "Defender signature version: {0}"),
+                            Display(Convert.ToString(status["AntivirusSignatureVersion"])));
                         if (Equals(status["DefenderSignaturesOutOfDate"], true))
-                            Console.WriteLine("Defender imzaları eski. Windows Güvenliği’nde koruma güncellemelerini kontrol edin.");
+                            Console.WriteLine(Text("Defender imzaları eski. Windows Güvenliği’nde koruma güncellemelerini kontrol edin.",
+                                "Defender signatures are out of date. Check for protection updates in Windows Security."));
                     }
                 }
             }
         }
         catch (ManagementException)
         {
-            Console.WriteLine("Defender imza durumu okunamadı.");
+            Console.WriteLine(Text("Defender imza durumu okunamadı.", "Defender signature status could not be read."));
         }
     }
 
@@ -179,7 +188,7 @@ internal static partial class UsbKurtarma
             }
             catch (Win32Exception error) when (error.NativeErrorCode == 5)
             {
-                Console.WriteLine("Başlangıç izleri için klasör okunamadı: " + Display(folder.Name));
+                Console.WriteLine(Text("Başlangıç izleri için klasör okunamadı: {0}", "Could not inspect this folder for startup traces: {0}"), Display(folder.Name));
             }
         }
         return result;
@@ -299,12 +308,13 @@ internal static partial class UsbKurtarma
             if (startup != null && payloadRemoved && ReadLauncher(volume, startup, bytes =>
                 GetPayloadReferences(bytes, item.Name, volume.Root, item.Payloads, out _).Length == item.Payloads.Length, true))
             {
-                Console.WriteLine("Tarama sonrası hedefi kalmayan başlatıcı kaldırıldı: " + Display(item.Name));
+                Console.WriteLine(Text("Tarama sonrası hedefi kalmayan başlatıcı kaldırıldı: {0}",
+                    "Removed a launcher whose target was missing after the scan: {0}"), Display(item.Name));
                 startup = null;
             }
             if (startup != null)
             {
-                Console.WriteLine("İncelenmesi gereken başlangıç dosyası: " + Display(item.Name));
+                Console.WriteLine(Text("İncelenmesi gereken başlangıç dosyası: {0}", "Startup file needing review: {0}"), Display(item.Name));
                 needsReview++;
             }
             UsbEntry original = item.Original == null ? null : FindRootEntry(present, item.Original);

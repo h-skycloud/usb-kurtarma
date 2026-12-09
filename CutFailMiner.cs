@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using static UsbText;
 
 internal static partial class UsbKurtarma
 {
@@ -26,27 +27,31 @@ internal static partial class UsbKurtarma
         UsbEntry launcher = FindRootEntry(root, Launcher);
 
         if (!IsPlainDirectory(data))
-            throw new IOException("USB Drive veri klasörü doğrulanamadı.");
+            throw new IOException(Text("USB Drive veri klasörü doğrulanamadı.", "The USB Drive data folder could not be verified."));
         if (launcher == null && artifacts == null && (data.Attributes & Concealed) == 0)
         {
-            Console.WriteLine("Veri klasörü görünür. Bu CutFailMiner profiline ait kalıntı bulunmadı.");
+            Console.WriteLine(Text("Veri klasörü görünür. Bu CutFailMiner profiline ait kalıntı bulunmadı.",
+                "The data folder is visible. No remnants matching this CutFailMiner profile were found."));
             return;
         }
         if (!IsPlainDirectory(artifacts) || (artifacts.Attributes & FileAttributes.System) == 0)
-            throw new IOException("CutFailMiner için sistem işaretli sysvolume klasörü doğrulanamadı.");
+            throw new IOException(Text("CutFailMiner için sistem işaretli sysvolume klasörü doğrulanamadı.",
+                "The sysvolume folder marked as System could not be verified for CutFailMiner."));
         if (launcher != null && (!IsRegularFile(launcher) ||
             !UsbNative.CheckSmallFile(volume, Launcher, 65536, IsCutFailMinerShortcut)))
-            throw new IOException("USB Drive.lnk, CutFailMiner kısayoluyla eşleşmedi.");
+            throw new IOException(Text("USB Drive.lnk, CutFailMiner kısayoluyla eşleşmedi.", "USB Drive.lnk did not match the CutFailMiner shortcut."));
 
         UsbEntry[] files = ReadArtifacts(volume);
         if (launcher == null && files.Any(entry => !IsVerifiedMarker(volume, entry)))
-            throw new IOException("Kısayol olmadan sysvolume içindeki dosyalar doğrulanamadı.");
+            throw new IOException(Text("Kısayol olmadan sysvolume içindeki dosyalar doğrulanamadı.",
+                "The files in sysvolume could not be verified without the shortcut."));
 
         if (!alreadyApproved)
         {
-            Console.WriteLine("Defender sysvolume içindeki betikleri ve yükü tarayacak. USB Drive klasörü yerinde görünür yapılacak.");
+            Console.WriteLine(Text("Defender sysvolume içindeki betikleri ve yükü tarayacak. USB Drive klasörü yerinde görünür yapılacak.",
+                "Defender will scan the scripts and payload in sysvolume. The USB Drive folder will be unhidden in place."));
             string confirmation = volume.Root.Substring(0, 2);
-            Console.Write("Başlatmak için " + confirmation + " yazın > ");
+            Console.Write(Text("Başlatmak için {0} yazın > ", "Type {0} to start > "), confirmation);
             if (ReadChoice() != confirmation)
                 return;
         }
@@ -58,31 +63,34 @@ internal static partial class UsbKurtarma
             ConfirmVolume(volume);
             if (result != 0)
             {
-                Console.WriteLine("Defender yönetici izniyle yeniden deneniyor. Windows sorarsa Microsoft Defender’ı onaylayın.");
+                Console.WriteLine(Text("Defender yönetici izniyle yeniden deneniyor. Windows sorarsa Microsoft Defender’ı onaylayın.",
+                    "Retrying Defender with administrator permission. Approve Microsoft Defender if Windows prompts you."));
                 result = RunDefender(volume, ArtifactFolder);
                 ConfirmVolume(volume);
             }
             if (result != 0)
-                throw new IOException("Defender temizliği tamamlayamadı. Sonuç kodu: " + result);
-            Console.WriteLine("Microsoft Defender sysvolume taramasını tamamladı.");
+                throw new IOException(string.Format(Text("Defender temizliği tamamlayamadı. Sonuç kodu: {0}",
+                    "Defender could not complete the cleanup. Exit code: {0}"), result));
+            Console.WriteLine(Text("Microsoft Defender sysvolume taramasını tamamladı.", "Microsoft Defender finished scanning sysvolume."));
         }
 
         files = ReadArtifacts(volume);
         if (files.Any(entry => !IsVerifiedMarker(volume, entry)))
-            throw new IOException("sysvolume içinde Defender’ın gidermediği veya doğrulanamayan dosya var.");
+            throw new IOException(Text("sysvolume içinde Defender’ın gidermediği veya doğrulanamayan dosya var.",
+                "A file in sysvolume remains unverified or was not removed by Defender."));
 
         foreach (UsbEntry entry in files)
         {
             if (!UsbNative.CheckSmallFile(volume, ArtifactFolder + "\\" + entry.Name, 4, HasMarkerHash, true))
-                throw new IOException("Doğrulanan yardımcı dosya işlem sırasında değişti.");
-            Console.WriteLine("Doğrulanmış yardımcı dosya kaldırıldı: " + entry.Name);
+                throw new IOException(Text("Doğrulanan yardımcı dosya işlem sırasında değişti.", "The verified companion file changed during cleanup."));
+            Console.WriteLine(Text("Doğrulanmış yardımcı dosya kaldırıldı: {0}", "Removed the verified companion file: {0}"), entry.Name);
         }
 
         if (launcher != null)
         {
             if (!UsbNative.CheckSmallFile(volume, Launcher, 65536, IsCutFailMinerShortcut, true))
-                throw new IOException("Kısayol işlem sırasında değişti.");
-            Console.WriteLine("Zararlı kısayol kaldırıldı: " + Launcher);
+                throw new IOException(Text("Kısayol işlem sırasında değişti.", "The shortcut changed during cleanup."));
+            Console.WriteLine(Text("Zararlı kısayol kaldırıldı: {0}", "Removed the malicious shortcut: {0}"), Launcher);
         }
 
         UsbNative.Reveal(volume, DataFolder, Concealed, false);
@@ -93,15 +101,17 @@ internal static partial class UsbKurtarma
         data = FindRootEntry(root, DataFolder);
         if (!IsPlainDirectory(data) || (data.Attributes & Concealed) != 0
             || FindRootEntry(root, Launcher) != null || FindRootEntry(root, ArtifactFolder) != null)
-            throw new IOException("Temizlik sonrası USB doğrulaması tamamlanamadı.");
-        Console.WriteLine("CutFailMiner temizliği doğrulandı. Veri klasörü görünür: " + volume.Root + DataFolder);
+            throw new IOException(Text("Temizlik sonrası USB doğrulaması tamamlanamadı.", "USB verification did not complete after cleanup."));
+        Console.WriteLine(Text("CutFailMiner temizliği doğrulandı. Veri klasörü görünür: {0}",
+            "CutFailMiner cleanup verified. The data folder is visible: {0}"), volume.Root + DataFolder);
     }
 
     private static UsbEntry[] ReadArtifacts(UsbVolume volume)
     {
         UsbEntry[] files = UsbNative.ReadEntries(volume, ArtifactFolder + "\\").ToArray();
         if (files.Any(entry => !IsRegularFile(entry) || !ArtifactName.IsMatch(entry.Name)))
-            throw new IOException("sysvolume içinde CutFailMiner dosya kalıbına uymayan bir öge var.");
+            throw new IOException(Text("sysvolume içinde CutFailMiner dosya kalıbına uymayan bir öge var.",
+                "An entry in sysvolume does not match the CutFailMiner file pattern."));
         return files;
     }
 

@@ -8,6 +8,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using static UsbText;
 
 internal sealed class UsbVolume
 {
@@ -220,7 +221,7 @@ internal static class UsbNative
             HandleInfo info;
             if (!MatchesPath(handle, volume, path) || !GetFileInformationByHandle(handle, out info)
                 || (info.Attributes & FileAttributes.Directory) == 0)
-                throw new IOException("Doğrulanmış boş klasöre erişilemiyor.");
+                throw new IOException(Text("Doğrulanmış boş klasöre erişilemiyor.", "The verified empty folder could not be accessed."));
             DeleteByHandle(handle);
         }
     }
